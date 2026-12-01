@@ -1,5 +1,5 @@
 name: anugerah_computer_mobile
-description: "A new Flutter project."
+description: "Aplikasi Mobile Dashboard Operasional Anugerah Computer (Administrator, Pegawai, Teknisi)."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -10,6 +10,12 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  dio: ^5.7.0
+  flutter_secure_storage: ^9.2.2
+  provider: ^6.1.2
+  intl: any
+  fl_chart: ^0.70.2
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
