@@ -1,10 +1,6 @@
-# Flutter Wrapper
--keep class io.flutter.app.** { *; }
--keep class io.flutter.plugin.** { *; }
--keep class io.flutter.util.** { *; }
--keep class io.flutter.view.** { *; }
--keep class io.flutter.** { *; }
+# Flutter Plugins & Play Core optional deferred components
 -keep class io.flutter.plugins.** { *; }
+-dontwarn com.google.android.play.core.**
 
 # flutter_secure_storage + AndroidX Security Crypto + Tink
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
