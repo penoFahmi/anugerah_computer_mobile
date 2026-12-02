@@ -15,11 +15,7 @@ class AuthProvider extends ChangeNotifier {
   UserModel? _user;
   String? _sessionNotice;
 
-  AuthProvider({
-    required AuthRepository authRepository,
-    required ApiClient apiClient,
-  })  : _authRepository = authRepository,
-        _apiClient = apiClient {
+  AuthProvider({required this._authRepository, required this._apiClient}) {
     _apiClient.onSessionInvalidated = (reason) {
       _user = null;
       _status = AuthStatus.unauthenticated;
@@ -60,7 +56,10 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> login({required String email, required String password}) async {
     _sessionNotice = null;
-    final result = await _authRepository.login(email: email, password: password);
+    final result = await _authRepository.login(
+      email: email,
+      password: password,
+    );
     _user = result.user;
     _status = AuthStatus.authenticated;
     notifyListeners();
@@ -78,4 +77,3 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
-
