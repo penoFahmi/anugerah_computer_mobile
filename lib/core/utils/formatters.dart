@@ -9,8 +9,12 @@ class AppFormatters {
   );
 
   static String rupiah(num? amount) {
-    if (amount == null) return 'Rp 0';
-    return _rupiahFormatter.format(amount);
+    if (amount == null || !amount.isFinite) return 'Rp 0';
+    try {
+      return _rupiahFormatter.format(amount);
+    } catch (_) {
+      return 'Rp ${amount.toInt()}';
+    }
   }
 
   static String roleLabel(String? role) {

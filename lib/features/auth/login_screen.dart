@@ -25,11 +25,13 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final auth = context.read<AuthProvider>();
-      if (auth.sessionNotice != null) {
+      final notice = auth.sessionNotice;
+      if (notice != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(auth.sessionNotice!),
+            content: Text(notice),
             backgroundColor: Colors.red.shade700,
           ),
         );
@@ -46,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() {
       _isSubmitting = true;
@@ -76,55 +78,21 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _showServerConfigDialog() async {
     final apiClient = context.read<ApiClient>();
     final currentUrl = await apiClient.getCurrentBaseUrl();
-    final urlController = TextEditingController(text: currentUrl);
 
     if (!mounted) return;
 
-    await showDialog<void>(
+    final savedUrl = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Konfigurasi Server API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Gunakan 10.0.2.2 untuk Android Emulator, atau IP Wi-Fi laptop untuk HP fisik.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL API v1',
-                hintText: 'http://192.168.1.10:8000/api/v1',
-              ),
-              keyboardType: TextInputType.url,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final url = urlController.text.trim();
-              if (url.isNotEmpty) {
-                await apiClient.setBaseUrl(url);
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Server API diperbarui: $url')),
-                  );
-                }
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      builder: (_) => _ServerConfigDialog(
+        initialUrl: currentUrl,
+        apiClient: apiClient,
       ),
+    );
+
+    if (!mounted || savedUrl == null) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Server API diperbarui: $savedUrl')),
     );
   }
 
@@ -281,3 +249,106 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+class _ServerConfigDialog extends StatefulWidget {
+  final String initialUrl;
+  final ApiClient apiClient;
+
+  const _ServerConfigDialog({
+    required this.initialUrl,
+    required this.apiClient,
+  });
+
+  @override
+  State<_ServerConfigDialog> createState() => _ServerConfigDialogState();
+}
+
+class _ServerConfigDialogState extends State<_ServerConfigDialog> {
+  late final TextEditingController _urlController;
+  String? _validationError;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final normalized = ApiClient.normalizeValidBaseUrl(_urlController.text);
+    if (normalized == null) {
+      setState(() {
+        _validationError = 'URL harus diawali http:// atau https://';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _validationError = null;
+    });
+
+    try {
+      await widget.apiClient.setBaseUrl(normalized);
+      if (mounted) {
+        Navigator.of(context).pop(normalized);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _validationError = e.message;
+          _isSaving = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _validationError = 'Gagal menyimpan URL server.';
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Konfigurasi Server API'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Gunakan 10.0.2.2 untuk Android Emulator, atau IP Wi-Fi laptop untuk HP fisik.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _urlController,
+            decoration: InputDecoration(
+              labelText: 'Base URL API v1',
+              hintText: 'http://192.168.1.10:8000/api/v1',
+              errorText: _validationError,
+            ),
+            keyboardType: TextInputType.url,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _save,
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}

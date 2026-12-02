@@ -33,10 +33,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _loadDashboard();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadDashboard();
+      }
+    });
   }
 
   Future<void> _loadDashboard({bool loadAi = true}) async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -64,10 +69,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _isLoading = false;
         });
       }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Terjadi kesalahan saat memuat dashboard.';
+          _isLoading = false;
+        });
+      }
     }
   }
 
   Future<void> _loadAiInsight({bool refresh = false}) async {
+    if (!mounted) return;
     setState(() => _isAiLoading = true);
     try {
       final insight = await context
@@ -76,7 +89,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (mounted) {
         setState(() => _aiInsight = insight);
       }
-    } on ApiException {
+    } catch (_) {
       // Abaikan diam-diam agar tidak mengganggu dashboard utama
     } finally {
       if (mounted) setState(() => _isAiLoading = false);
@@ -96,6 +109,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             Text(
               'Halo, ${user?.name ?? 'User'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             Text(
@@ -122,6 +137,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ? const Center(child: CircularProgressIndicator())
             : _error != null
                 ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(24),
                     children: [
                       const SizedBox(height: 60),
@@ -145,6 +161,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ],
                   )
                 : ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (canFinance) ...[
@@ -178,13 +195,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
                         const SizedBox(height: 12),
-                        GridView.count(
-                          crossAxisCount: 2,
+                        GridView(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 1.55,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            mainAxisExtent: 112,
+                          ),
                           children: [
                             _KpiCard(
                               title: 'Pemasukan',
@@ -288,6 +308,7 @@ class _KpiCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -312,12 +333,23 @@ class _FinanceChartCard extends StatelessWidget {
 
   const _FinanceChartCard({required this.points});
 
+  double _safePositive(double value) =>
+      value.isFinite && value > 0 ? value : 0.0;
+
   @override
   Widget build(BuildContext context) {
     final maxY = points.fold<double>(0, (prev, p) {
-      final m = p.income > p.expense ? p.income : p.expense;
+      final income = _safePositive(p.income);
+      final expense = _safePositive(p.expense);
+      final m = income > expense ? income : expense;
       return m > prev ? m : prev;
     });
+    final safeMaxY = maxY.isFinite && maxY > 0 ? maxY * 1.2 : 100000.0;
+    final rodWidth = points.length > 20
+        ? 3.0
+        : points.length > 12
+            ? 4.0
+            : 7.0;
 
     return Card(
       child: Padding(
@@ -328,11 +360,16 @@ class _FinanceChartCard extends StatelessWidget {
             const Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Tren Arus Kas',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                Flexible(
+                  child: Text(
+                    'Tren Arus Kas',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
                 ),
+                SizedBox(width: 8),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     _LegendDot(color: Color(0xFF059669), label: 'Masuk'),
                     SizedBox(width: 12),
@@ -346,7 +383,8 @@ class _FinanceChartCard extends StatelessWidget {
               height: 190,
               child: BarChart(
                 BarChartData(
-                  maxY: maxY > 0 ? maxY * 1.2 : 100000,
+                  minY: 0,
+                  maxY: safeMaxY,
                   gridData: const FlGridData(show: true, drawVerticalLine: false),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
@@ -359,8 +397,17 @@ class _FinanceChartCard extends StatelessWidget {
                         reservedSize: 24,
                         getTitlesWidget: (val, _) {
                           final idx = val.toInt();
-                          if (idx < 0 || idx >= points.length) return const SizedBox.shrink();
-                          if (points.length > 12 && idx % 3 != 0) return const SizedBox.shrink();
+                          if (idx < 0 || idx >= points.length) {
+                            return const SizedBox.shrink();
+                          }
+                          final step = points.length > 20
+                              ? 5
+                              : points.length > 12
+                                  ? 3
+                                  : 1;
+                          if (step > 1 && idx % step != 0) {
+                            return const SizedBox.shrink();
+                          }
                           return Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
@@ -377,15 +424,15 @@ class _FinanceChartCard extends StatelessWidget {
                       x: i,
                       barRods: [
                         BarChartRodData(
-                          toY: points[i].income,
+                          toY: _safePositive(points[i].income),
                           color: const Color(0xFF059669),
-                          width: points.length > 15 ? 4 : 7,
+                          width: rodWidth,
                           borderRadius: BorderRadius.circular(3),
                         ),
                         BarChartRodData(
-                          toY: points[i].expense,
+                          toY: _safePositive(points[i].expense),
                           color: const Color(0xFFE11D48),
-                          width: points.length > 15 ? 4 : 7,
+                          width: rodWidth,
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ],
@@ -410,6 +457,7 @@ class _LegendDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
@@ -533,4 +581,3 @@ class _ServiceStatusBreakdownCard extends StatelessWidget {
     );
   }
 }
-

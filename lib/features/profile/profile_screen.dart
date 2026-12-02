@@ -5,8 +5,40 @@ import '../../core/network/api_client.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/auth_provider.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late final Future<String> _baseUrlFuture;
+  bool _isLoggingOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _baseUrlFuture = context.read<ApiClient>().getCurrentBaseUrl();
+  }
+
+  Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+    try {
+      await context.read<AuthProvider>().logout();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal keluar. Silakan coba lagi.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoggingOut = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +119,7 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Card(
             child: FutureBuilder<String>(
-              future: context.read<ApiClient>().getCurrentBaseUrl(),
+              future: _baseUrlFuture,
               builder: (context, snapshot) {
                 return ListTile(
                   leading: const Icon(Icons.dns_outlined),
@@ -103,15 +135,21 @@ class ProfileScreen extends StatelessWidget {
               backgroundColor: Colors.red.shade600,
               foregroundColor: Colors.white,
             ),
-            onPressed: () async {
-              await context.read<AuthProvider>().logout();
-            },
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Keluar (Logout)'),
+            onPressed: _isLoggingOut ? null : _handleLogout,
+            icon: _isLoggingOut
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.logout_rounded),
+            label: Text(_isLoggingOut ? 'Keluar...' : 'Keluar (Logout)'),
           ),
         ],
       ),
     );
   }
 }
-

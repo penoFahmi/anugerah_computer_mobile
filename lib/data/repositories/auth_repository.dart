@@ -9,6 +9,16 @@ class AuthRepository {
 
   AuthRepository(this._client);
 
+  Map<String, dynamic> _extractDataMap(dynamic responseBody) {
+    if (responseBody is Map && responseBody['data'] is Map) {
+      return Map<String, dynamic>.from(responseBody['data'] as Map);
+    }
+    throw const ApiException(
+      message: 'Format respons server tidak valid. Pastikan URL API sudah benar.',
+      errorCode: 'INVALID_RESPONSE',
+    );
+  }
+
   Future<({String token, UserModel user})> login({
     required String email,
     required String password,
@@ -24,31 +34,52 @@ class AuthRepository {
         },
       );
 
-      final data = response.data['data'] as Map<String, dynamic>;
-      final token = data['token'] as String;
-      final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+      final data = _extractDataMap(response.data);
+      final token = data['token']?.toString();
+      final userRaw = data['user'];
+      if (token == null || token.isEmpty || userRaw is! Map) {
+        throw const ApiException(
+          message: 'Data autentikasi dari server tidak lengkap.',
+          errorCode: 'INVALID_RESPONSE',
+        );
+      }
+      final user = UserModel.fromJson(Map<String, dynamic>.from(userRaw));
 
       await _client.tokenStorage.saveToken(token);
       return (token: token, user: user);
+    } on ApiException {
+      rethrow;
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } catch (_) {
+      throw const ApiException(
+        message: 'Gagal memproses respons login dari server.',
+        errorCode: 'PARSE_ERROR',
+      );
     }
   }
 
   Future<UserModel> me() async {
     try {
       final response = await _client.dio.get('/auth/me');
-      final data = response.data['data'] as Map<String, dynamic>;
+      final data = _extractDataMap(response.data);
       return UserModel.fromJson(data);
+    } on ApiException {
+      rethrow;
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } catch (_) {
+      throw const ApiException(
+        message: 'Gagal membaca data profil pengguna dari server.',
+        errorCode: 'PARSE_ERROR',
+      );
     }
   }
 
   Future<void> logout() async {
     try {
       await _client.dio.post('/auth/logout');
-    } on DioException {
+    } catch (_) {
       // Tetap lanjut hapus token lokal meskipun jaringan terputus
     } finally {
       await _client.tokenStorage.deleteToken();
@@ -69,10 +100,17 @@ class AuthRepository {
           'phone_number': phoneNumber?.trim(),
         },
       );
-      return UserModel.fromJson(response.data['data'] as Map<String, dynamic>);
+      final data = _extractDataMap(response.data);
+      return UserModel.fromJson(data);
+    } on ApiException {
+      rethrow;
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } catch (_) {
+      throw const ApiException(
+        message: 'Gagal memproses pembaruan profil dari server.',
+        errorCode: 'PARSE_ERROR',
+      );
     }
   }
 }
-

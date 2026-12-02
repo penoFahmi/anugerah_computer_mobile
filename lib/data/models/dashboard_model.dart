@@ -1,3 +1,32 @@
+double? _parseNullableDouble(dynamic value) {
+  if (value == null) return null;
+  double? parsed;
+  if (value is num) {
+    parsed = value.toDouble();
+  } else if (value is String) {
+    parsed = double.tryParse(value.trim());
+  }
+  if (parsed == null || !parsed.isFinite) return null;
+  return parsed;
+}
+
+int _parseInt(dynamic value, {int fallback = 0}) {
+  if (value is int) return value;
+  if (value is num) return value.isFinite ? value.toInt() : fallback;
+  if (value is String) {
+    return int.tryParse(value.trim()) ??
+        double.tryParse(value.trim())?.toInt() ??
+        fallback;
+  }
+  return fallback;
+}
+
+Map<String, dynamic> _asStringMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return const {};
+}
+
 class DashboardFinancePoint {
   final String label;
   final String date;
@@ -15,8 +44,8 @@ class DashboardFinancePoint {
     return DashboardFinancePoint(
       label: json['label']?.toString() ?? '',
       date: json['date']?.toString() ?? '',
-      income: (json['income'] as num?)?.toDouble() ?? 0,
-      expense: (json['expense'] as num?)?.toDouble() ?? 0,
+      income: _parseNullableDouble(json['income']) ?? 0,
+      expense: _parseNullableDouble(json['expense']) ?? 0,
     );
   }
 }
@@ -33,7 +62,7 @@ class DashboardServiceStatusCount {
   factory DashboardServiceStatusCount.fromJson(Map<String, dynamic> json) {
     return DashboardServiceStatusCount(
       status: json['status']?.toString() ?? '',
-      count: (json['count'] as num?)?.toInt() ?? 0,
+      count: _parseInt(json['count']),
     );
   }
 }
@@ -60,28 +89,31 @@ class DashboardSummaryModel {
   });
 
   factory DashboardSummaryModel.fromJson(Map<String, dynamic> json) {
-    final stats = (json['stats'] as Map<String, dynamic>?) ?? {};
-    final chartData = (json['chart_data'] as Map<String, dynamic>?) ?? {};
+    final stats = _asStringMap(json['stats']);
+    final chartData = _asStringMap(json['chart_data']);
 
-    final financeRaw = (chartData['finance'] as List?) ?? const [];
-    final servicesRaw = (chartData['services'] as List?) ?? const [];
+    final financeRaw = chartData['finance'] is List
+        ? chartData['finance'] as List
+        : const [];
+    final servicesRaw = chartData['services'] is List
+        ? chartData['services'] as List
+        : const [];
 
     return DashboardSummaryModel(
       period: json['period']?.toString() ?? 'today',
       periodLabel: json['period_label']?.toString() ?? '',
-      income: (stats['income'] as num?)?.toDouble(),
-      expense: (stats['expense'] as num?)?.toDouble(),
-      profit: (stats['profit'] as num?)?.toDouble(),
-      activeServices: (stats['active_services'] as num?)?.toInt() ?? 0,
+      income: _parseNullableDouble(stats['income']),
+      expense: _parseNullableDouble(stats['expense']),
+      profit: _parseNullableDouble(stats['profit']),
+      activeServices: _parseInt(stats['active_services']),
       financeChart: financeRaw
-          .whereType<Map<String, dynamic>>()
-          .map(DashboardFinancePoint.fromJson)
+          .whereType<Map>()
+          .map((e) => DashboardFinancePoint.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
       serviceCounts: servicesRaw
-          .whereType<Map<String, dynamic>>()
-          .map(DashboardServiceStatusCount.fromJson)
+          .whereType<Map>()
+          .map((e) => DashboardServiceStatusCount.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
     );
   }
 }
-
